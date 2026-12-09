@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -446,21 +447,23 @@ fun NowPlayingScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         color = StarWhite,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
+                    val displayAlbum = currentTrack?.album?.trim()
+                        ?.takeIf { it.isNotEmpty() && !it.equals("Local Library", ignoreCase = true) }
                     Text(
-                        text = if (currentTrack != null) {
-                            "${currentTrack.artist} • ${currentTrack.album}"
-                        } else {
-                            "Import local audio files in Library"
+                        text = when {
+                            currentTrack == null -> "Import local audio files in Library"
+                            displayAlbum != null -> "${currentTrack.artist} • $displayAlbum"
+                            else -> currentTrack.artist
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = StardustMuted,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                     )
                 }
                 IconButton(
@@ -823,7 +826,7 @@ private fun FullscreenCosmicStage(
                 style = MaterialTheme.typography.labelLarge,
                 color = AuroraEmerald,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(

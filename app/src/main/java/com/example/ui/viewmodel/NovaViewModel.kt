@@ -12,6 +12,7 @@ import com.example.NovaApplication
 import com.example.audio.AudioSpectrumFrame
 import com.example.audio.NovaAudioAnalyzer
 import com.example.audio.PlaybackUiState
+import com.example.audio.RepeatModeState
 import com.example.data.db.PlaylistEntity
 import com.example.data.db.PlaylistWithTracks
 import com.example.data.db.TrackEntity
@@ -117,9 +118,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Sync preferences to Equalizer & Playback Speed/Pitch
+        // Sync persisted preferences to Equalizer, Playback Speed/Pitch, Shuffle, & Repeat Mode
         viewModelScope.launch {
-            preferences.collectLatest { prefs ->
+            prefsRepo.preferencesFlow.collectLatest { prefs ->
                 eqController.updateSettings(
                     enabled = prefs.eqEnabled,
                     bandsMb = prefs.eqBandLevelsMb,
@@ -127,6 +128,10 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                     virtualizerVal = prefs.virtualizerStrength
                 )
                 playbackController.setPlaybackSpeedAndPitch(prefs.playbackSpeed, prefs.playbackPitch)
+                playbackController.setShuffleEnabled(prefs.shuffleEnabled)
+                val repeatState = runCatching { RepeatModeState.valueOf(prefs.repeatMode) }
+                    .getOrDefault(RepeatModeState.ALL)
+                playbackController.setRepeatMode(repeatState)
             }
         }
 
@@ -174,8 +179,25 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     fun skipNext() = playbackController.skipNext()
     fun skipPrevious() = playbackController.skipPrevious()
     fun seekTo(positionMs: Long) = playbackController.seekTo(positionMs)
-    fun toggleShuffle() = playbackController.toggleShuffle()
-    fun cycleRepeatMode() = playbackController.cycleRepeatMode()
+    fun toggleShuffle() {
+        val next = !playbackState.value.shuffleEnabled
+        playbackController.setShuffleEnabled(next)
+        viewModelScope.launch {
+            prefsRepo.setShuffleEnabled(next)
+        }
+    }
+
+    fun cycleRepeatMode() {
+        val next = when (playbackState.value.repeatMode) {
+            RepeatModeState.OFF -> RepeatModeState.ALL
+            RepeatModeState.ALL -> RepeatModeState.ONE
+            RepeatModeState.ONE -> RepeatModeState.OFF
+        }
+        playbackController.setRepeatMode(next)
+        viewModelScope.launch {
+            prefsRepo.setRepeatMode(next.name)
+        }
+    }
     fun playQueueIndex(index: Int) {
         lastCountedTrackId = null
         playbackController.playQueueIndex(index)

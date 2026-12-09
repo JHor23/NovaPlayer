@@ -343,10 +343,10 @@ fun EqualizerScreen(
                 }
             }
 
-            // CH 5: Sleep Timer Card
+            // CH 4: Sleep Timer Card
             item {
                 SoundToolCard(
-                    channelTag = "CH 5",
+                    channelTag = "CH 4",
                     title = "Sleep Timer",
                     subtitle = if (sleepTimer.isActive) {
                         if (sleepTimer.endOfTrackOnly || sleepTimer.waitingForTrackEnd) {

@@ -25,7 +25,9 @@ data class NovaPreferencesState(
     val bassBoostStrength: Int = 350,
     val virtualizerStrength: Int = 250,
     val playbackSpeed: Float = 1.0f,
-    val playbackPitch: Float = 1.0f
+    val playbackPitch: Float = 1.0f,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: String = "ALL"
 )
 
 class NovaPreferencesRepository(private val context: Context) {
@@ -41,6 +43,8 @@ class NovaPreferencesRepository(private val context: Context) {
         val VIRTUALIZER = intPreferencesKey("virtualizer_strength")
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         val PLAYBACK_PITCH = floatPreferencesKey("playback_pitch")
+        val SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
+        val REPEAT_MODE = stringPreferencesKey("repeat_mode")
     }
 
     val preferencesFlow: Flow<NovaPreferencesState> = context.novaDataStore.data.map { prefs ->
@@ -59,7 +63,9 @@ class NovaPreferencesRepository(private val context: Context) {
             bassBoostStrength = prefs[Keys.BASS_BOOST] ?: 350,
             virtualizerStrength = prefs[Keys.VIRTUALIZER] ?: 250,
             playbackSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f,
-            playbackPitch = prefs[Keys.PLAYBACK_PITCH] ?: 1.0f
+            playbackPitch = prefs[Keys.PLAYBACK_PITCH] ?: 1.0f,
+            shuffleEnabled = prefs[Keys.SHUFFLE_ENABLED] ?: false,
+            repeatMode = prefs[Keys.REPEAT_MODE] ?: "ALL"
         )
     }
 
@@ -106,5 +112,13 @@ class NovaPreferencesRepository(private val context: Context) {
             prefs[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.5f, 2.0f)
             prefs[Keys.PLAYBACK_PITCH] = pitch.coerceIn(0.5f, 2.0f)
         }
+    }
+
+    suspend fun setShuffleEnabled(enabled: Boolean) {
+        context.novaDataStore.edit { it[Keys.SHUFFLE_ENABLED] = enabled }
+    }
+
+    suspend fun setRepeatMode(mode: String) {
+        context.novaDataStore.edit { it[Keys.REPEAT_MODE] = mode }
     }
 }

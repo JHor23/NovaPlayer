@@ -72,15 +72,18 @@ class NovaPlaybackController(
             runCatching {
                 val controller = future.get()
                 mediaController = controller
+                val desiredShuffle = _state.value.shuffleEnabled
+                val desiredRepeat = _state.value.repeatMode
+                controller.shuffleModeEnabled = desiredShuffle
+                controller.repeatMode = toPlayerRepeatMode(desiredRepeat)
                 attachListener(controller)
                 _state.update {
                     it.copy(
                         isConnected = true,
-                        shuffleEnabled = controller.shuffleModeEnabled,
-                        repeatMode = mapRepeatMode(controller.repeatMode)
+                        shuffleEnabled = desiredShuffle,
+                        repeatMode = desiredRepeat
                     )
                 }
-                controller.repeatMode = Player.REPEAT_MODE_ALL
                 pendingTracks?.let { (tracks, index) ->
                     pendingTracks = null
                     playQueueInternal(tracks, index, autoPlay = true)
@@ -202,6 +205,8 @@ class NovaPlaybackController(
                 .build()
         }
         controller.setMediaItems(mediaItems, startIndex, 0L)
+        controller.shuffleModeEnabled = _state.value.shuffleEnabled
+        controller.repeatMode = toPlayerRepeatMode(_state.value.repeatMode)
         controller.prepare()
         controller.playbackParameters = PlaybackParameters(
             _state.value.playbackSpeed,
@@ -276,19 +281,27 @@ class NovaPlaybackController(
         _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
     }
 
+    fun setShuffleEnabled(enabled: Boolean) {
+        _state.update { it.copy(shuffleEnabled = enabled) }
+        mediaController?.shuffleModeEnabled = enabled
+    }
+
     fun toggleShuffle() {
-        val controller = mediaController ?: return
-        controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+        setShuffleEnabled(!_state.value.shuffleEnabled)
+    }
+
+    fun setRepeatMode(mode: RepeatModeState) {
+        _state.update { it.copy(repeatMode = mode) }
+        mediaController?.repeatMode = toPlayerRepeatMode(mode)
     }
 
     fun cycleRepeatMode() {
-        val controller = mediaController ?: return
-        val nextMode = when (controller.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
+        val nextMode = when (_state.value.repeatMode) {
+            RepeatModeState.OFF -> RepeatModeState.ALL
+            RepeatModeState.ALL -> RepeatModeState.ONE
+            RepeatModeState.ONE -> RepeatModeState.OFF
         }
-        controller.repeatMode = nextMode
+        setRepeatMode(nextMode)
     }
 
     fun setPlaybackSpeed(speed: Float) {
@@ -426,6 +439,12 @@ class NovaPlaybackController(
         Player.REPEAT_MODE_ONE -> RepeatModeState.ONE
         Player.REPEAT_MODE_ALL -> RepeatModeState.ALL
         else -> RepeatModeState.OFF
+    }
+
+    private fun toPlayerRepeatMode(mode: RepeatModeState): Int = when (mode) {
+        RepeatModeState.OFF -> Player.REPEAT_MODE_OFF
+        RepeatModeState.ALL -> Player.REPEAT_MODE_ALL
+        RepeatModeState.ONE -> Player.REPEAT_MODE_ONE
     }
 
     fun release() {
