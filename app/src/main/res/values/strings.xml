@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Nova Player</string>
+    <string name="notification_channel_name">Nova Playback</string>
+    <string name="notification_channel_desc">Background audio playback controls</string>
+    <string name="cd_album_art">Track album artwork</string>
+    <string name="cd_play_pause">Play or pause playback</string>
+    <string name="cd_previous">Previous track</string>
+    <string name="cd_next">Next track</string>
+    <string name="cd_shuffle">Toggle shuffle</string>
+    <string name="cd_repeat">Cycle repeat mode</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Nova Player",
+  "description": "Minimalistic cosmic music player with local file playback, 2000s Windows Media Player inspired visualizers, customizable equalizer, and offline playlist management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
