@@ -405,7 +405,7 @@ fun AboutMeDialog(
                         badgeTint = Color(0xFFEF4444),
                         badgeIsSquare = true,
                         testTag = "about_me_kofi_button",
-                        onClick = { openExternalUrl("https://ko-fi.com/jhor") }
+                        onClick = { openExternalUrl("https://ko-fi.com/jhor23") }
                     )
 
                     AboutMePillButton(
@@ -416,7 +416,7 @@ fun AboutMeDialog(
                         badgeTint = Color(0xFF081B33),
                         badgeIsSquare = false,
                         testTag = "about_me_github_button",
-                        onClick = { openExternalUrl("https://github.com/JHor") }
+                        onClick = { openExternalUrl("https://github.com/JHor23/NovaPlayer") }
                     )
 
                     AboutMePillButton(
@@ -427,7 +427,7 @@ fun AboutMeDialog(
                         badgeTint = Color(0xFF7C00FF),
                         badgeIsSquare = false,
                         testTag = "about_me_projects_button",
-                        onClick = { openExternalUrl("https://github.com/JHor?tab=repositories") }
+                        onClick = { openExternalUrl("https://github.com/JHor23/") }
                     )
                 }
 

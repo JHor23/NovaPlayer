@@ -83,6 +83,31 @@ object NovaAudioAnalyzer : TeeAudioProcessor.AudioBufferSink {
     private val imag = FloatArray(FFT_SIZE)
     private val rawSamples = FloatArray(FFT_SIZE)
 
+    private val ln7 = ln(7f)
+    private val bandTilts = FloatArray(BAND_COUNT) { b ->
+        1f + (b.toFloat() / BAND_COUNT) * 0.85f
+    }
+    private var cachedBinSampleRate = -1
+    private val cachedBinLow = IntArray(BAND_COUNT)
+    private val cachedBinHigh = IntArray(BAND_COUNT)
+
+    private fun ensureBandBins(sr: Int) {
+        if (cachedBinSampleRate == sr) return
+        val halfN = FFT_SIZE / 2
+        val minFreq = 40f
+        val maxFreq = (sr / 2f).coerceAtMost(14000f).coerceAtLeast(2000f)
+        val logRatio = ln((maxFreq / minFreq).toDouble())
+        for (b in 0 until BAND_COUNT) {
+            val fLow = minFreq * kotlin.math.exp(logRatio * b / BAND_COUNT).toFloat()
+            val fHigh = minFreq * kotlin.math.exp(logRatio * (b + 1) / BAND_COUNT).toFloat()
+            val low = ((fLow * FFT_SIZE) / sr).toInt().coerceIn(1, halfN - 1)
+            val high = ((fHigh * FFT_SIZE) / sr).toInt().coerceIn(low, halfN - 1)
+            cachedBinLow[b] = low
+            cachedBinHigh[b] = high
+        }
+        cachedBinSampleRate = sr
+    }
+
     // Beat / BPM tracker state
     private var rollingBassAvg = 0f
     private var lastBeatMs = 0L
@@ -182,10 +207,8 @@ object NovaAudioAnalyzer : TeeAudioProcessor.AudioBufferSink {
 
         fftInPlace(real, imag)
 
-        val halfN = FFT_SIZE / 2
-        val minFreq = 40f
-        val maxFreq = (sampleRateHz / 2f).coerceAtMost(14000f).coerceAtLeast(2000f)
-        val logRatio = ln((maxFreq / minFreq).toDouble())
+        ensureBandBins(sampleRateHz)
+        val invQuarterFft = 1f / (FFT_SIZE * 0.25f)
 
         var bassSum = 0f
         var midSum = 0f
@@ -193,20 +216,19 @@ object NovaAudioAnalyzer : TeeAudioProcessor.AudioBufferSink {
         var peakVal = 0f
 
         for (b in 0 until BAND_COUNT) {
-            val fLow = minFreq * kotlin.math.exp(logRatio * b / BAND_COUNT).toFloat()
-            val fHigh = minFreq * kotlin.math.exp(logRatio * (b + 1) / BAND_COUNT).toFloat()
-            val binLow = ((fLow * FFT_SIZE) / sampleRateHz).toInt().coerceIn(1, halfN - 1)
-            val binHigh = ((fHigh * FFT_SIZE) / sampleRateHz).toInt().coerceIn(binLow, halfN - 1)
+            val binLow = cachedBinLow[b]
+            val binHigh = cachedBinHigh[b]
 
             var maxMag = 0f
             for (k in binLow..binHigh) {
-                val mag = sqrt(real[k] * real[k] + imag[k] * imag[k]) / (FFT_SIZE * 0.25f)
+                val re = real[k]
+                val im = imag[k]
+                val mag = sqrt(re * re + im * im) * invQuarterFft
                 if (mag > maxMag) maxMag = mag
             }
 
             // Gentle perceptual tilt toward highs
-            val tilt = 1f + (b.toFloat() / BAND_COUNT) * 0.85f
-            val normalized = (ln(1f + maxMag * 6f * tilt) / ln(7f)).pow(0.85f).coerceIn(0f, 1f)
+            val normalized = (ln(1f + maxMag * 6f * bandTilts[b]) / ln7).pow(0.85f).coerceIn(0f, 1f)
 
             val prev = smoothedBands[b]
             val smooth = if (normalized > prev) {

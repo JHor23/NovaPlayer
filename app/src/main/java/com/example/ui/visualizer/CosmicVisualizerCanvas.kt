@@ -54,6 +54,12 @@ private data class GalaxyParticle(
     val bandIndex: Int
 )
 
+private val ALCHEMY_COLORS = listOf(NovaViolet, ElectricCyan, SupernovaRose)
+private val PULSAR_HORIZON_COLORS = listOf(Color.Transparent, PulsarCyan, NovaViolet, Color.Transparent)
+private val PULSAR_BAR_COLORS = listOf(ElectricCyan, PulsarCyan, NovaViolet)
+private val NEBULA_RIBBON_COLORS = listOf(AuroraEmerald, PulsarCyan, NovaViolet, StarlightAmber)
+private val WARP_PALETTE = listOf(Color.White, ElectricCyan, StarlightAmber)
+
 @Composable
 fun CosmicVisualizerCanvas(
     scene: VisualizerScene,
@@ -64,6 +70,7 @@ fun CosmicVisualizerCanvas(
 ) {
     var timeSec by remember { mutableFloatStateOf(0f) }
     val peakHold = remember { FloatArray(32) }
+    val scratch = remember { VisualizerScratchPaths() }
 
     val warpStars = remember {
         val rng = Random(2004)
@@ -167,19 +174,19 @@ fun CosmicVisualizerCanvas(
         )
 
         when (scene.id) {
-            "supernova_burst" -> drawSupernovaBurst(spectrum, timeSec, isPlaying, clampedBias)
-            "alchemy_orbit" -> drawAlchemyOrbit(spectrum, timeSec, isPlaying, clampedBias)
-            "pulsar_scope" -> drawPulsarScope(spectrum, peakHold, timeSec, isPlaying, clampedBias)
-            "nebula_drift" -> drawNebulaDrift(spectrum, timeSec, isPlaying, clampedBias)
+            "supernova_burst" -> drawSupernovaBurst(spectrum, timeSec, isPlaying, clampedBias, scratch)
+            "alchemy_orbit" -> drawAlchemyOrbit(spectrum, timeSec, isPlaying, clampedBias, scratch)
+            "pulsar_scope" -> drawPulsarScope(spectrum, peakHold, timeSec, isPlaying, clampedBias, scratch)
+            "nebula_drift" -> drawNebulaDrift(spectrum, timeSec, isPlaying, clampedBias, scratch)
             "warp_starfield" -> drawWarpStarfield(spectrum, warpStars, timeSec, isPlaying, clampedBias)
             "galaxy_horizon" -> drawGalaxyHorizon(spectrum, galaxyParticles, timeSec, isPlaying, clampedBias)
             "synthwave_grid" -> drawSynthwaveGrid(spectrum, timeSec, isPlaying, clampedBias)
-            "cyber_rain" -> drawCyberRain(spectrum, rainStreams, timeSec, isPlaying, clampedBias)
-            "prism_kaleidoscope" -> drawPrismKaleidoscope(spectrum, timeSec, isPlaying, clampedBias)
+            "cyber_rain" -> drawCyberRain(spectrum, rainStreams, timeSec, isPlaying, clampedBias, scratch)
+            "prism_kaleidoscope" -> drawPrismKaleidoscope(spectrum, timeSec, isPlaying, clampedBias, scratch)
             "solar_embers" -> drawSolarEmbers(spectrum, embers, timeSec, isPlaying, clampedBias)
-            "ocean_sonar" -> drawOceanSonar(spectrum, timeSec, isPlaying, clampedBias)
+            "ocean_sonar" -> drawOceanSonar(spectrum, timeSec, isPlaying, clampedBias, scratch)
             "vinyl_groove" -> drawVinylGrove(spectrum, timeSec, isPlaying, clampedBias)
-            else -> drawSupernovaBurst(spectrum, timeSec, isPlaying, clampedBias)
+            else -> drawSupernovaBurst(spectrum, timeSec, isPlaying, clampedBias, scratch)
         }
     }
 }
@@ -192,7 +199,8 @@ private fun DrawScope.drawSupernovaBurst(
     spectrum: AudioSpectrumFrame,
     timeSec: Float,
     isPlaying: Boolean,
-    centerYBias: Float = 0.48f
+    centerYBias: Float = 0.48f,
+    scratch: VisualizerScratchPaths
 ) {
     val cx = size.width / 2f
     val cy = size.height * centerYBias
@@ -246,7 +254,7 @@ private fun DrawScope.drawSupernovaBurst(
 
     // Iconic WMP 2000s oscillating oval oscilloscope ring around the burst
     val waveCount = spectrum.waveform.size
-    val ringPath = Path()
+    val ringPath = scratch.path.apply { rewind() }
     val orbitRadiusX = maxR * (0.48f + bass * 0.14f)
     val orbitRadiusY = maxR * (0.64f + mid * 0.12f)
     for (i in 0..waveCount) {
@@ -266,7 +274,7 @@ private fun DrawScope.drawSupernovaBurst(
     )
 
     // Secondary vertical twin-oscilloscope spine inside the ring
-    val spinePath = Path()
+    val spinePath = scratch.path.apply { rewind() }
     for (i in 0 until waveCount) {
         val t = i.toFloat() / (waveCount - 1)
         val y = cy - orbitRadiusY * 0.82f + t * (orbitRadiusY * 1.64f)
@@ -304,7 +312,8 @@ private fun DrawScope.drawAlchemyOrbit(
     spectrum: AudioSpectrumFrame,
     timeSec: Float,
     isPlaying: Boolean,
-    centerYBias: Float = 0.48f
+    centerYBias: Float = 0.48f,
+    scratch: VisualizerScratchPaths
 ) {
     val cx = size.width / 2f
     val cy = size.height * centerYBias
@@ -313,9 +322,9 @@ private fun DrawScope.drawAlchemyOrbit(
     val bass = if (isPlaying) spectrum.bass else 0.1f
     val treble = if (isPlaying) spectrum.treble else 0.08f
 
-    val colors = listOf(NovaViolet, ElectricCyan, SupernovaRose)
+    val path = scratch.path
     for (layer in 0..2) {
-        val path = Path()
+        path.rewind()
         val points = 90
         val layerFreq = 2f + layer
         val rot = timeSec * (0.45f + layer * 0.22f) * (if (layer % 2 == 0) 1f else -1f)
@@ -335,15 +344,16 @@ private fun DrawScope.drawAlchemyOrbit(
         }
         path.close()
 
+        val layerColor = ALCHEMY_COLORS[layer]
         drawPath(
             path = path,
-            color = colors[layer].copy(alpha = 0.26f + bass * 0.25f),
+            color = layerColor.copy(alpha = 0.26f + bass * 0.25f),
             style = Stroke(width = 14f + treble * 10f),
             blendMode = BlendMode.Screen
         )
         drawPath(
             path = path,
-            color = colors[layer].copy(alpha = 0.9f),
+            color = layerColor.copy(alpha = 0.9f),
             style = Stroke(width = 3f + bass * 2f),
             blendMode = BlendMode.Screen
         )
@@ -374,7 +384,8 @@ private fun DrawScope.drawPulsarScope(
     peakHold: FloatArray,
     timeSec: Float,
     isPlaying: Boolean,
-    centerYBias: Float = 0.48f
+    centerYBias: Float = 0.48f,
+    scratch: VisualizerScratchPaths
 ) {
     val barCount = 32
     val paddingX = size.width * 0.06f
@@ -386,44 +397,47 @@ private fun DrawScope.drawPulsarScope(
 
     // Horizon glow line
     drawLine(
-        brush = Brush.horizontalGradient(listOf(Color.Transparent, PulsarCyan, NovaViolet, Color.Transparent)),
+        brush = Brush.horizontalGradient(PULSAR_HORIZON_COLORS),
         start = Offset(paddingX, horizonY),
         end = Offset(size.width - paddingX, horizonY),
         strokeWidth = 2f
     )
+
+    val barBrush = Brush.verticalGradient(
+        colors = PULSAR_BAR_COLORS,
+        startY = horizonY - maxBarH,
+        endY = horizonY
+    )
+    val barCorner = CornerRadius(barW / 2f, barW / 2f)
+    val reflectionColor = NovaViolet.copy(alpha = 0.25f)
+    val peakDotRadius = (barW * 0.36f).coerceIn(2f, 4.5f)
 
     for (i in 0 until barCount) {
         val raw = if (isPlaying) spectrum.bands[i] else 0.08f + 0.05f * sin(timeSec * 2.5f + i * 0.35f)
         val barH = (raw * maxBarH).coerceAtLeast(4f)
         val x = paddingX + i * slotW + (slotW - barW) / 2f
 
-        val barColor = Brush.verticalGradient(
-            colors = listOf(ElectricCyan, PulsarCyan, NovaViolet),
-            startY = horizonY - barH,
-            endY = horizonY
-        )
-
         // Upper spectrum bar
         drawRoundRect(
-            brush = barColor,
+            brush = barBrush,
             topLeft = Offset(x, horizonY - barH),
             size = Size(barW, barH),
-            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+            cornerRadius = barCorner
         )
 
         // Subtle mirrored reflection below horizon
         drawRoundRect(
-            color = NovaViolet.copy(alpha = 0.25f),
+            color = reflectionColor,
             topLeft = Offset(x, horizonY + 3f),
             size = Size(barW, barH * 0.38f),
-            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+            cornerRadius = barCorner
         )
 
         // Falling peak-hold star dot
         val peakY = horizonY - (peakHold[i] * maxBarH).coerceAtLeast(6f) - 6f
         drawCircle(
             color = StarlightAmber,
-            radius = (barW * 0.36f).coerceIn(2f, 4.5f),
+            radius = peakDotRadius,
             center = Offset(x + barW / 2f, peakY)
         )
     }
@@ -432,7 +446,7 @@ private fun DrawScope.drawPulsarScope(
     val scopeCy = size.height * (centerYBias - 0.22f).coerceIn(0.16f, 0.26f)
     val scopeAmp = size.height * (if (centerYBias < 0.44f) 0.09f else 0.12f)
     val waveCount = spectrum.waveform.size
-    val scopePath = Path()
+    val scopePath = scratch.path.apply { rewind() }
     for (i in 0 until waveCount) {
         val x = paddingX + (i.toFloat() / (waveCount - 1)) * usableW
         val sample = if (isPlaying) spectrum.waveform[i] else 0.07f * sin(timeSec * 3.5f + i * 0.28f)
@@ -460,7 +474,8 @@ private fun DrawScope.drawNebulaDrift(
     spectrum: AudioSpectrumFrame,
     timeSec: Float,
     isPlaying: Boolean,
-    centerYBias: Float = 0.48f
+    centerYBias: Float = 0.48f,
+    scratch: VisualizerScratchPaths
 ) {
     val bass = if (isPlaying) spectrum.bass else 0.1f
     val mid = if (isPlaying) spectrum.mid else 0.08f
@@ -507,9 +522,9 @@ private fun DrawScope.drawNebulaDrift(
     )
 
     // Flowing aurora ribbons driven by FFT bands
-    val ribbonColors = listOf(AuroraEmerald, PulsarCyan, NovaViolet, StarlightAmber)
+    val path = scratch.path
     for (r in 0 until 4) {
-        val path = Path()
+        path.rewind()
         val baseY = size.height * ((centerYBias - 0.14f) + r * 0.085f)
         val steps = 48
         for (i in 0..steps) {
@@ -523,7 +538,7 @@ private fun DrawScope.drawNebulaDrift(
         }
         drawPath(
             path = path,
-            color = ribbonColors[r].copy(alpha = 0.65f),
+            color = NEBULA_RIBBON_COLORS[r].copy(alpha = 0.65f),
             style = Stroke(width = 3.2f + bass * 3f, cap = StrokeCap.Round),
             blendMode = BlendMode.Screen
         )
@@ -545,7 +560,6 @@ private fun DrawScope.drawWarpStarfield(
     val cy = size.height * centerYBias
     val maxR = size.maxDimension * 0.68f
     val bass = if (isPlaying) spectrum.bass else 0.08f
-    val palette = listOf(Color.White, ElectricCyan, StarlightAmber)
 
     // Event horizon portal ring
     val portalR = min(size.width, size.height) * (0.16f + bass * 0.12f)
@@ -576,12 +590,14 @@ private fun DrawScope.drawWarpStarfield(
         val rHead = (proj * maxR).coerceAtMost(maxR)
         val rTail = ((proj - streakLen * (1f - star.depth)) * maxR).coerceAtLeast(portalR * 0.5f)
         val angle = star.angle + timeSec * 0.08f
-        val head = Offset(cx + cos(angle) * rHead, cy + sin(angle) * rHead)
-        val tail = Offset(cx + cos(angle) * rTail, cy + sin(angle) * rTail)
+        val cosA = cos(angle)
+        val sinA = sin(angle)
+        val head = Offset(cx + cosA * rHead, cy + sinA * rHead)
+        val tail = Offset(cx + cosA * rTail, cy + sinA * rTail)
         val alpha = ((1f - star.depth) * 0.95f).coerceIn(0.15f, 1f)
 
         drawLine(
-            color = palette[star.colorIndex].copy(alpha = alpha),
+            color = WARP_PALETTE[star.colorIndex].copy(alpha = alpha),
             start = tail,
             end = head,
             strokeWidth = (1.5f + (1f - star.depth) * 3.5f),

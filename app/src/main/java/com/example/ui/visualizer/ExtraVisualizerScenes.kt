@@ -11,10 +11,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.audio.AudioSpectrumFrame
 import com.example.ui.model.VisualizerScene
 import com.example.ui.theme.AuroraEmerald
@@ -29,6 +31,18 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+
+class VisualizerScratchPaths {
+    val path = Path()
+}
+
+private val SYNTH_SUN_COLORS = listOf(StarlightAmber, Color(0xFFFF5E3A), SupernovaRose)
+private val SYNTH_BAR_COLORS = listOf(ElectricCyan.copy(alpha = 0.85f), NovaViolet.copy(alpha = 0.45f))
+private val SYNTH_HORIZON_COLORS = listOf(NovaViolet, ElectricCyan, SupernovaRose)
+private val PRISM_COLORS = listOf(ElectricCyan, NovaViolet, SupernovaRose, StarlightAmber, AuroraEmerald)
+private val PRISM_CENTER_COLORS = listOf(Color.White, ElectricCyan.copy(alpha = 0.65f), Color.Transparent)
+private val EMBER_PALETTE = listOf(StarlightAmber, Color(0xFFFF6B35), SupernovaRose)
+private val VINYL_LABEL_COLORS = listOf(StarlightAmber, SupernovaRose)
 
 data class EmberParticle(
     var xFrac: Float,
@@ -106,7 +120,7 @@ fun DrawScope.drawSynthwaveGrid(
     val sunCenter = Offset(cx, horizonY - sunRadius * 0.35f)
     drawCircle(
         brush = Brush.verticalGradient(
-            colors = listOf(StarlightAmber, Color(0xFFFF5E3A), SupernovaRose),
+            colors = SYNTH_SUN_COLORS,
             startY = sunCenter.y - sunRadius,
             endY = sunCenter.y + sunRadius
         ),
@@ -130,18 +144,21 @@ fun DrawScope.drawSynthwaveGrid(
     // Mountain / skyline equalizer silhouette along the horizon
     val barCount = 32
     val slotW = size.width / barCount
+    val maxPeakH = size.height * 0.22f
+    val mountainBrush = Brush.verticalGradient(
+        colors = SYNTH_BAR_COLORS,
+        startY = horizonY - maxPeakH,
+        endY = horizonY
+    )
+    val barW = (slotW - 2f).coerceAtLeast(2f)
     for (i in 0 until barCount) {
         val energy = if (isPlaying) spectrum.bands[i] else 0.08f + 0.05f * sin(timeSec * 2f + i * 0.4f)
-        val peakH = (energy * size.height * 0.22f).coerceAtLeast(4f)
+        val peakH = (energy * maxPeakH).coerceAtLeast(4f)
         val x = i * slotW
         drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(ElectricCyan.copy(alpha = 0.85f), NovaViolet.copy(alpha = 0.45f)),
-                startY = horizonY - peakH,
-                endY = horizonY
-            ),
+            brush = mountainBrush,
             topLeft = Offset(x + 1f, horizonY - peakH),
-            size = Size((slotW - 2f).coerceAtLeast(2f), peakH)
+            size = Size(barW, peakH)
         )
     }
 
@@ -154,7 +171,7 @@ fun DrawScope.drawSynthwaveGrid(
 
     // Glowing horizon line
     drawLine(
-        brush = Brush.horizontalGradient(listOf(NovaViolet, ElectricCyan, SupernovaRose)),
+        brush = Brush.horizontalGradient(SYNTH_HORIZON_COLORS),
         start = Offset(0f, horizonY),
         end = Offset(size.width, horizonY),
         strokeWidth = 3f + bass * 2f
@@ -200,7 +217,8 @@ fun DrawScope.drawCyberRain(
     streams: List<RainStream>,
     timeSec: Float,
     isPlaying: Boolean,
-    centerYBias: Float = 0.48f
+    centerYBias: Float = 0.48f,
+    scratch: VisualizerScratchPaths = VisualizerScratchPaths()
 ) {
     val cols = streams.size
     val colW = size.width / cols
@@ -258,7 +276,7 @@ fun DrawScope.drawCyberRain(
 
     // Subtle central waveform pulse line across the rain
     val waveCount = spectrum.waveform.size
-    val path = Path()
+    val path = scratch.path.apply { rewind() }
     val midY = size.height * centerYBias
     for (i in 0 until waveCount) {
         val wx = (i.toFloat() / (waveCount - 1)) * size.width
@@ -282,7 +300,8 @@ fun DrawScope.drawPrismKaleidoscope(
     spectrum: AudioSpectrumFrame,
     timeSec: Float,
     isPlaying: Boolean,
-    centerYBias: Float = 0.48f
+    centerYBias: Float = 0.48f,
+    scratch: VisualizerScratchPaths = VisualizerScratchPaths()
 ) {
     val cx = size.width / 2f
     val cy = size.height * centerYBias
@@ -292,15 +311,15 @@ fun DrawScope.drawPrismKaleidoscope(
     val mid = if (isPlaying) spectrum.mid else 0.08f
     val treble = if (isPlaying) spectrum.treble else 0.06f
 
-    val colors = listOf(ElectricCyan, NovaViolet, SupernovaRose, StarlightAmber, AuroraEmerald)
+    val path = scratch.path
 
     // 5 nested rotating sacred geometry rings
     for (ring in 0 until 5) {
+        path.rewind()
         val band = if (isPlaying) spectrum.bands[(ring * 6) % 32] else 0.12f
         val sides = if (ring % 2 == 0) 8 else 6
         val radius = maxR * (0.22f + ring * 0.16f + band * 0.14f + bass * 0.08f)
         val rot = timeSec * (0.35f + ring * 0.14f) * (if (ring % 2 == 0) 1f else -1f)
-        val path = Path()
 
         for (v in 0..sides) {
             val angle = rot + (v.toFloat() / sides) * (2f * PI.toFloat())
@@ -310,7 +329,7 @@ fun DrawScope.drawPrismKaleidoscope(
         }
         path.close()
 
-        val color = colors[ring % colors.size]
+        val color = PRISM_COLORS[ring % PRISM_COLORS.size]
         drawPath(
             path = path,
             color = color.copy(alpha = 0.25f + band * 0.35f),
@@ -327,22 +346,21 @@ fun DrawScope.drawPrismKaleidoscope(
 
     // 8-fold symmetric petal / diamond spokes
     val folds = 8
+    val sideR = maxR * (0.26f + mid * 0.2f)
+    val delta = 0.22f
     for (i in 0 until folds) {
         val band = if (isPlaying) spectrum.bands[(i * 4) % 32] else 0.12f
         val angle = (i.toFloat() / folds) * (2f * PI.toFloat()) + timeSec * 0.25f
         val tipR = maxR * (0.55f + band * 0.45f)
-        val sideR = maxR * (0.26f + mid * 0.2f)
-        val delta = 0.22f
 
-        val petal = Path().apply {
-            moveTo(cx, cy)
-            lineTo(cx + cos(angle - delta) * sideR, cy + sin(angle - delta) * sideR)
-            lineTo(cx + cos(angle) * tipR, cy + sin(angle) * tipR)
-            lineTo(cx + cos(angle + delta) * sideR, cy + sin(angle + delta) * sideR)
-            close()
-        }
+        path.rewind()
+        path.moveTo(cx, cy)
+        path.lineTo(cx + cos(angle - delta) * sideR, cy + sin(angle - delta) * sideR)
+        path.lineTo(cx + cos(angle) * tipR, cy + sin(angle) * tipR)
+        path.lineTo(cx + cos(angle + delta) * sideR, cy + sin(angle + delta) * sideR)
+        path.close()
         drawPath(
-            path = petal,
+            path = path,
             color = if (i % 2 == 0) ElectricCyan.copy(alpha = 0.32f + band * 0.3f)
             else NovaViolet.copy(alpha = 0.32f + band * 0.3f),
             style = Stroke(width = 2.2f),
@@ -353,7 +371,7 @@ fun DrawScope.drawPrismKaleidoscope(
     // Crystalline center jewel
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color.White, ElectricCyan.copy(alpha = 0.65f), Color.Transparent),
+            colors = PRISM_CENTER_COLORS,
             center = Offset(cx, cy),
             radius = maxR * (0.16f + bass * 0.1f)
         ),
@@ -375,7 +393,6 @@ fun DrawScope.drawSolarEmbers(
 ) {
     val bass = if (isPlaying) spectrum.bass else 0.1f
     val mid = if (isPlaying) spectrum.mid else 0.08f
-    val palette = listOf(StarlightAmber, Color(0xFFFF6B35), SupernovaRose)
 
     // Warm radiant hearth glow at bottom
     drawCircle(
@@ -401,7 +418,7 @@ fun DrawScope.drawSolarEmbers(
         val py = ember.yFrac * size.height
         val fade = (ember.yFrac * 1.15f).coerceIn(0.15f, 1f)
         val r = ember.radiusPx * (0.85f + band * 1.25f + bass * 0.5f)
-        val color = palette[ember.colorIndex]
+        val color = EMBER_PALETTE[ember.colorIndex]
 
         // Soft halo
         drawCircle(
@@ -432,18 +449,22 @@ fun DrawScope.drawSolarEmbers(
     val barCount = 24
     val barSlot = size.width / barCount
     val barScale = if (centerYBias < 0.44f) 0.14f else 0.20f
+    val maxFlameH = size.height * barScale
+    val flameBrush = Brush.verticalGradient(
+        colors = SYNTH_SUN_COLORS,
+        startY = size.height - maxFlameH,
+        endY = size.height
+    )
+    val flameCorner = CornerRadius(6f, 6f)
+    val flameW = (barSlot * 0.6f).coerceAtLeast(4f)
     for (i in 0 until barCount) {
         val energy = if (isPlaying) spectrum.bands[(i * 32) / barCount] else 0.08f
-        val h = (energy * size.height * barScale).coerceAtLeast(6f)
+        val h = (energy * maxFlameH).coerceAtLeast(6f)
         drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(StarlightAmber, Color(0xFFFF5E3A), SupernovaRose),
-                startY = size.height - h,
-                endY = size.height
-            ),
+            brush = flameBrush,
             topLeft = Offset(i * barSlot + barSlot * 0.2f, size.height - h),
-            size = Size((barSlot * 0.6f).coerceAtLeast(4f), h),
-            cornerRadius = CornerRadius(6f, 6f),
+            size = Size(flameW, h),
+            cornerRadius = flameCorner,
             blendMode = BlendMode.Screen
         )
     }
@@ -457,7 +478,8 @@ fun DrawScope.drawOceanSonar(
     spectrum: AudioSpectrumFrame,
     timeSec: Float,
     isPlaying: Boolean,
-    centerYBias: Float = 0.48f
+    centerYBias: Float = 0.48f,
+    scratch: VisualizerScratchPaths = VisualizerScratchPaths()
 ) {
     val cx = size.width / 2f
     val cy = size.height * centerYBias
@@ -525,7 +547,7 @@ fun DrawScope.drawOceanSonar(
 
     // Center aquatic harmonic waveform ring
     val waveCount = spectrum.waveform.size
-    val path = Path()
+    val path = scratch.path.apply { rewind() }
     for (i in 0..waveCount) {
         val idx = i % waveCount
         val angle = (idx.toFloat() / waveCount) * (2f * PI.toFloat())
@@ -619,7 +641,7 @@ fun DrawScope.drawVinylGrove(
     // Center record label
     val labelR = discR * 0.30f
     drawCircle(
-        brush = Brush.linearGradient(listOf(StarlightAmber, SupernovaRose)),
+        brush = Brush.linearGradient(VINYL_LABEL_COLORS),
         radius = labelR,
         center = Offset(cx, cy)
     )
@@ -673,17 +695,26 @@ fun SceneThumbnailArtwork(
             isActive = true
         )
     }
-    val staticEmbers = remember { createInitialEmbers() }
-    val staticRain = remember { createInitialRainStreams() }
+    val scratch = remember { VisualizerScratchPaths() }
+    val staticEmbers = remember(scene.id) {
+        if (scene.id == "solar_embers") createInitialEmbers() else emptyList()
+    }
+    val staticRain = remember(scene.id) {
+        if (scene.id == "cyber_rain") createInitialRainStreams() else emptyList()
+    }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    ) {
         drawRect(color = SpaceVoid)
         when (scene.id) {
             "synthwave_grid" -> drawSynthwaveGrid(staticSpectrum, 1.4f, true, 0.50f)
-            "cyber_rain" -> drawCyberRain(staticSpectrum, staticRain, 1.4f, true, 0.50f)
-            "prism_kaleidoscope" -> drawPrismKaleidoscope(staticSpectrum, 1.4f, true, 0.50f)
+            "cyber_rain" -> drawCyberRain(staticSpectrum, staticRain, 1.4f, true, 0.50f, scratch)
+            "prism_kaleidoscope" -> drawPrismKaleidoscope(staticSpectrum, 1.4f, true, 0.50f, scratch)
             "solar_embers" -> drawSolarEmbers(staticSpectrum, staticEmbers, 1.4f, true, 0.50f)
-            "ocean_sonar" -> drawOceanSonar(staticSpectrum, 1.4f, true, 0.50f)
+            "ocean_sonar" -> drawOceanSonar(staticSpectrum, 1.4f, true, 0.50f, scratch)
             "vinyl_groove" -> drawVinylGrove(staticSpectrum, 1.4f, true, 0.50f)
         }
     }
