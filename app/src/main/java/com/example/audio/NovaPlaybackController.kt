@@ -22,6 +22,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+internal fun pickRandomStartIndex(
+    trackIds: List<Long>,
+    excludeTrackId: Long?,
+    random: Random = Random.Default
+): Int {
+    if (trackIds.size <= 1) return 0
+    val candidates = if (excludeTrackId != null) {
+        trackIds.indices.filter { trackIds[it] != excludeTrackId }
+    } else {
+        trackIds.indices.toList()
+    }
+    val pool = candidates.ifEmpty { trackIds.indices.toList() }
+    return pool[random.nextInt(pool.size)]
+}
 
 enum class RepeatModeState {
     OFF, ALL, ONE
@@ -84,10 +100,19 @@ class NovaPlaybackController(
                         repeatMode = desiredRepeat
                     )
                 }
-                pendingTracks?.let { (tracks, index) ->
-                    pendingTracks = null
-                    playQueueInternal(tracks, index, autoPlay = true)
-                } ?: syncFromController(controller)
+                val pending = pendingTracks
+                when {
+                    pending != null -> {
+                        pendingTracks = null
+                        playQueueInternal(pending.first, pending.second, autoPlay = true)
+                    }
+                    controller.mediaItemCount == 0 && _state.value.queue.isNotEmpty() -> {
+                        val queued = _state.value.queue
+                        val startIdx = _state.value.currentIndex.coerceIn(0, queued.lastIndex)
+                        playQueueInternal(queued, startIdx, autoPlay = false)
+                    }
+                    else -> syncFromController(controller)
+                }
                 startProgressLoop()
             }
         }, ContextCompat.getMainExecutor(context))
@@ -164,11 +189,14 @@ class NovaPlaybackController(
         }
     }
 
-    fun setQueueIfEmpty(tracks: List<TrackEntity>) {
-        if (tracks.isEmpty()) return
+    fun setQueueIfEmpty(tracks: List<TrackEntity>, startIndex: Int = 0): Boolean {
+        if (tracks.isEmpty()) return false
         if (_state.value.queue.isEmpty()) {
-            playQueueInternal(tracks, startIndex = 0, autoPlay = false)
+            val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
+            playQueueInternal(tracks, startIndex = safeIndex, autoPlay = false)
+            return true
         }
+        return false
     }
 
     fun playQueue(tracks: List<TrackEntity>, startIndex: Int = 0) {

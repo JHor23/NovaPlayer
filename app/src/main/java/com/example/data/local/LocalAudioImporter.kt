@@ -9,10 +9,16 @@ import android.provider.OpenableColumns
 import com.example.data.db.TrackEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class DiscoveredAudioDocument(
     val uri: Uri,
     val displayName: String?
+)
+
+data class ExternalAudioResult(
+    val track: TrackEntity,
+    val hasPersistablePermission: Boolean
 )
 
 object LocalAudioImporter {
@@ -34,6 +40,50 @@ object LocalAudioImporter {
                 extractTrackMetadata(context, uri, displayNameHint = null)
             }.getOrNull()
         }
+    }
+
+    suspend fun inspectExternalAudioUri(
+        context: Context,
+        uri: Uri
+    ): ExternalAudioResult? = withContext(Dispatchers.IO) {
+        val scheme = uri.scheme?.lowercase() ?: return@withContext null
+        if (scheme != "content" && scheme != "file") return@withContext null
+
+        if (scheme == "file") {
+            val file = uri.path?.let(::File) ?: return@withContext null
+            val canonicalPath = runCatching { file.canonicalPath }.getOrNull() ?: return@withContext null
+            val appDataPath = runCatching { File(context.applicationInfo.dataDir).canonicalPath }.getOrNull()
+            if (appDataPath != null && (canonicalPath == appDataPath || canonicalPath.startsWith("$appDataPath${File.separator}"))) {
+                return@withContext null
+            }
+            if (!file.isFile || !file.canRead()) return@withContext null
+        } else {
+            val readable = runCatching {
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+            }.getOrDefault(false)
+            if (!readable) return@withContext null
+        }
+
+        val persisted = if (scheme == "content") {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+
+        val fallbackName = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        val displayName = if (scheme == "content") {
+            queryDisplayName(context, uri) ?: fallbackName
+        } else {
+            fallbackName
+        }
+        val track = extractTrackMetadata(context, uri, displayNameHint = displayName)
+        ExternalAudioResult(track = track, hasPersistablePermission = persisted)
     }
 
     suspend fun importAudioFolderTreeBatched(

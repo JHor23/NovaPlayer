@@ -13,6 +13,7 @@ import com.example.audio.AudioSpectrumFrame
 import com.example.audio.NovaAudioAnalyzer
 import com.example.audio.PlaybackUiState
 import com.example.audio.RepeatModeState
+import com.example.audio.pickRandomStartIndex
 import com.example.data.db.PlaylistEntity
 import com.example.data.db.PlaylistWithTracks
 import com.example.data.db.TrackEntity
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -111,10 +113,25 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            allTracks.collectLatest { tracks ->
-                if (tracks.isNotEmpty()) {
-                    playbackController.setQueueIfEmpty(tracks)
-                }
+            val initialPrefs = prefsRepo.preferencesFlow.first()
+            playbackController.setPlaybackSpeedAndPitch(initialPrefs.playbackSpeed, initialPrefs.playbackPitch)
+            playbackController.setShuffleEnabled(initialPrefs.shuffleEnabled)
+            val initialRepeat = runCatching { RepeatModeState.valueOf(initialPrefs.repeatMode) }
+                .getOrDefault(RepeatModeState.ALL)
+            playbackController.setRepeatMode(initialRepeat)
+
+            val tracks = allTracks.first { it.isNotEmpty() }
+            val startIndex = if (initialPrefs.shuffleEnabled && tracks.size > 1) {
+                pickRandomStartIndex(
+                    trackIds = tracks.map { it.id },
+                    excludeTrackId = initialPrefs.lastShuffleStartTrackId
+                )
+            } else {
+                0
+            }
+            val initialized = playbackController.setQueueIfEmpty(tracks, startIndex = startIndex)
+            if (initialized && initialPrefs.shuffleEnabled) {
+                prefsRepo.setLastShuffleStartTrackId(tracks[startIndex].id)
             }
         }
 
@@ -163,7 +180,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                     pb.positionMs < 1500L
                 if (pb.isPlaying && (lastCountedTrackId != track.id || loopedSameTrack)) {
                     lastCountedTrackId = track.id
-                    repository.recordTrackPlayed(track.id)
+                    if (track.id > 0L) {
+                        repository.recordTrackPlayed(track.id)
+                    }
                 }
                 if (lastCountedTrackId == track.id) {
                     lastObservedPositionMs = pb.positionMs
@@ -217,6 +236,19 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         playbackController.playQueue(playlistWithTracks.tracks, startIndex)
     }
 
+    fun openExternalAudioUri(uri: Uri) {
+        playbackController.connect()
+        viewModelScope.launch {
+            val track = repository.resolveExternalAudioTrack(uri)
+            if (track == null) {
+                _events.emit("Unable to open the selected audio file.")
+                return@launch
+            }
+            lastCountedTrackId = null
+            playbackController.playQueue(listOf(track), startIndex = 0)
+        }
+    }
+
     // Local import & Library actions
     fun importAudioUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -246,16 +278,21 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteTrack(track: TrackEntity) {
         viewModelScope.launch {
-            repository.deleteTrack(track.id)
+            if (track.id > 0L) {
+                repository.deleteTrack(track.id)
+            }
             playbackController.removeTrackFromQueue(track.id)
-            _events.emit("Removed \"${track.title}\" from library.")
+            val destination = if (track.id > 0L) "library" else "queue"
+            _events.emit("Removed \"${track.title}\" from $destination.")
         }
     }
 
     fun deleteTrackPermanently(track: TrackEntity) {
         viewModelScope.launch {
             val fileDeleted = TrackActionsHelper.deleteLocalFileIfPossible(app, track)
-            repository.deleteTrack(track.id)
+            if (track.id > 0L) {
+                repository.deleteTrack(track.id)
+            }
             playbackController.removeTrackFromQueue(track.id)
             val msg = if (fileDeleted) {
                 "Permanently deleted \"${track.title}\" from device."
@@ -307,7 +344,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             artworkKey = artworkKey
         )
         viewModelScope.launch {
-            repository.updateTrack(updated)
+            if (track.id > 0L) {
+                repository.updateTrack(updated)
+            }
             playbackController.updateTrackInQueue(updated)
             _events.emit("Updated tags for \"$cleanTitle\".")
         }
@@ -443,7 +482,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         val normalized = lyrics.trim().ifBlank { null }
         val updated = track.copy(lyrics = normalized)
         viewModelScope.launch {
-            repository.updateTrack(updated)
+            if (track.id > 0L) {
+                repository.updateTrack(updated)
+            }
             playbackController.updateTrackInQueue(updated)
             _events.emit(if (normalized != null) "Saved lyrics for \"${track.title}\"." else "Cleared lyrics.")
         }
@@ -533,6 +574,10 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addTrackToPlaylist(playlistId: Long, trackId: Long, playlistName: String) {
         viewModelScope.launch {
+            if (trackId <= 0L) {
+                _events.emit("Import this file in Library to add it to a playlist.")
+                return@launch
+            }
             repository.addTrackToPlaylist(playlistId, trackId)
             _events.emit("Added track to \"$playlistName\".")
         }
@@ -546,6 +591,10 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleFavoriteTrack(track: TrackEntity) {
         viewModelScope.launch {
+            if (track.id <= 0L) {
+                _events.emit("Import this file in Library to add it to Favorites.")
+                return@launch
+            }
             val added = repository.toggleFavoriteTrack(track)
             _events.emit(
                 if (added) "Added \"${track.title}\" to Favorites."

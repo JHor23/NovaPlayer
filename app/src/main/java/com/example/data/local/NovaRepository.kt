@@ -79,6 +79,19 @@ class NovaRepository(
         return imported.size
     }
 
+    suspend fun resolveExternalAudioTrack(uri: Uri): TrackEntity? {
+        val uriStr = uri.toString()
+        dao.findTrackByUri(uriStr)?.let { return it }
+        val inspected = LocalAudioImporter.inspectExternalAudioUri(context, uri) ?: return null
+        return if (inspected.hasPersistablePermission) {
+            val id = dao.insertTrack(inspected.track)
+            inspected.track.copy(id = id)
+        } else {
+            val ephemeralId = -((uriStr.hashCode().toLong() and 0x7FFFFFFFL).coerceAtLeast(1L))
+            inspected.track.copy(id = ephemeralId)
+        }
+    }
+
     suspend fun importLocalAudioFolder(
         treeUri: Uri,
         onProgress: suspend (FolderScanProgress) -> Unit = {}
@@ -133,7 +146,7 @@ class NovaRepository(
     suspend fun resolveLyrics(track: TrackEntity): String? {
         if (!track.lyrics.isNullOrBlank()) return track.lyrics
         val extracted = LyricsExtractor.extractEmbeddedLyrics(context, track.uriString)
-        if (!extracted.isNullOrBlank()) {
+        if (!extracted.isNullOrBlank() && track.id > 0L) {
             dao.updateTrack(track.copy(lyrics = extracted))
         }
         return extracted

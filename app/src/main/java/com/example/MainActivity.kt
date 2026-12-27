@@ -1,7 +1,9 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,12 +15,17 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BlurOn
@@ -138,21 +145,61 @@ private val novaNavItems = listOf(
     )
 )
 
+data class ExternalAudioRequest(
+    val uri: Uri,
+    val token: Long
+)
+
+internal fun extractExternalAudioUri(intent: Intent?): Uri? {
+    if (intent == null || intent.action != Intent.ACTION_VIEW) return null
+    val uri = intent.data
+        ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        ?: return null
+    val scheme = uri.scheme?.lowercase()
+    return if (scheme == "content" || scheme == "file") uri else null
+}
+
 class MainActivity : ComponentActivity() {
+    private var pendingExternalAudio by mutableStateOf<ExternalAudioRequest?>(null)
+    private var nextRequestToken = 1L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            enqueueExternalAudio(intent)
+        }
         enableEdgeToEdge()
         setContent {
             NovaPlayerTheme {
-                NovaPlayerApp()
+                NovaPlayerApp(
+                    externalAudioRequest = pendingExternalAudio,
+                    onExternalAudioConsumed = { token ->
+                        if (pendingExternalAudio?.token == token) {
+                            pendingExternalAudio = null
+                        }
+                    }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        enqueueExternalAudio(intent)
+    }
+
+    private fun enqueueExternalAudio(intent: Intent?) {
+        val uri = extractExternalAudioUri(intent) ?: return
+        pendingExternalAudio = ExternalAudioRequest(uri = uri, token = nextRequestToken++)
     }
 }
 
 @Composable
 fun NovaPlayerApp(
-    viewModel: NovaViewModel = viewModel()
+    viewModel: NovaViewModel = viewModel(),
+    externalAudioRequest: ExternalAudioRequest? = null,
+    onExternalAudioConsumed: (Long) -> Unit = {}
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -240,6 +287,15 @@ fun NovaPlayerApp(
         }
     }
 
+    LaunchedEffect(externalAudioRequest?.token) {
+        val request = externalAudioRequest ?: return@LaunchedEffect
+        activeModal = null
+        showQueueSheet = false
+        navigateToRoute(NovaRoutes.NOW_PLAYING)
+        viewModel.openExternalAudioUri(request.uri)
+        onExternalAudioConsumed(request.token)
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         StarfieldBackground()
 
@@ -297,6 +353,15 @@ fun NovaPlayerApp(
                 }
             }
         ) { innerPadding ->
+            val railInsets = WindowInsets.navigationBars
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Start)
+            val contentHorizontalInsets = WindowInsets.navigationBars
+                .union(WindowInsets.displayCutout)
+                .only(
+                    if (isExpandedWidth && !hideBottomChrome) WindowInsetsSides.End
+                    else WindowInsetsSides.Horizontal
+                )
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -305,10 +370,10 @@ fun NovaPlayerApp(
                 if (isExpandedWidth && !hideBottomChrome) {
                     NavigationRail(
                         containerColor = NebulaSurface.copy(alpha = 0.9f),
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
+                        windowInsets = railInsets,
+                        modifier = Modifier.fillMaxHeight()
                     ) {
+                        Spacer(modifier = Modifier.weight(1f))
                         novaNavItems.forEach { item ->
                             val selected = currentRoute == item.route
                             NavigationRailItem(
@@ -332,10 +397,19 @@ fun NovaPlayerApp(
                                 )
                             )
                         }
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
 
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .then(
+                            if (hideBottomChrome) Modifier
+                            else Modifier.windowInsetsPadding(contentHorizontalInsets)
+                        )
+                ) {
                     NavHost(
                         navController = navController,
                         startDestination = NovaRoutes.NOW_PLAYING,

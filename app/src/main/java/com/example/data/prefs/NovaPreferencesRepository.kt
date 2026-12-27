@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -27,7 +28,8 @@ data class NovaPreferencesState(
     val playbackSpeed: Float = 1.0f,
     val playbackPitch: Float = 1.0f,
     val shuffleEnabled: Boolean = false,
-    val repeatMode: String = "ALL"
+    val repeatMode: String = "ALL",
+    val lastShuffleStartTrackId: Long? = null
 )
 
 class NovaPreferencesRepository(private val context: Context) {
@@ -45,6 +47,7 @@ class NovaPreferencesRepository(private val context: Context) {
         val PLAYBACK_PITCH = floatPreferencesKey("playback_pitch")
         val SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
         val REPEAT_MODE = stringPreferencesKey("repeat_mode")
+        val LAST_SHUFFLE_START_TRACK_ID = longPreferencesKey("last_shuffle_start_track_id")
     }
 
     val preferencesFlow: Flow<NovaPreferencesState> = context.novaDataStore.data.map { prefs ->
@@ -65,7 +68,8 @@ class NovaPreferencesRepository(private val context: Context) {
             playbackSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f,
             playbackPitch = prefs[Keys.PLAYBACK_PITCH] ?: 1.0f,
             shuffleEnabled = prefs[Keys.SHUFFLE_ENABLED] ?: false,
-            repeatMode = prefs[Keys.REPEAT_MODE] ?: "ALL"
+            repeatMode = prefs[Keys.REPEAT_MODE] ?: "ALL",
+            lastShuffleStartTrackId = prefs[Keys.LAST_SHUFFLE_START_TRACK_ID]
         )
     }
 
@@ -120,5 +124,9 @@ class NovaPreferencesRepository(private val context: Context) {
 
     suspend fun setRepeatMode(mode: String) {
         context.novaDataStore.edit { it[Keys.REPEAT_MODE] = mode }
+    }
+
+    suspend fun setLastShuffleStartTrackId(trackId: Long) {
+        context.novaDataStore.edit { it[Keys.LAST_SHUFFLE_START_TRACK_ID] = trackId }
     }
 }

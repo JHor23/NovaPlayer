@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import com.example.audio.NovaAudioAnalyzer
+import com.example.audio.pickRandomStartIndex
 import com.example.data.db.TrackEntity
 import com.example.data.local.LyricsExtractor
 import com.example.data.local.SongInfoInspector
@@ -19,6 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.random.Random
 
 class ExampleUnitTest {
 
@@ -171,5 +173,22 @@ class ExampleUnitTest {
             sortOrder = LibrarySortOrder.RECENT
         )
         assertEquals(listOf(3L, 2L), recentlyPlayed.map { it.id })
+    }
+
+    @Test
+    fun pickRandomStartIndex_excludesPreviousTrackWhenMultipleTracksExist() {
+        assertEquals(0, pickRandomStartIndex(emptyList(), excludeTrackId = null))
+        assertEquals(0, pickRandomStartIndex(listOf(10L), excludeTrackId = 10L))
+
+        val ids = listOf(1L, 2L, 3L)
+        repeat(25) { seed ->
+            val pickedIdx = pickRandomStartIndex(
+                trackIds = ids,
+                excludeTrackId = 1L,
+                random = Random(seed)
+            )
+            assertTrue("Expected index in bounds", pickedIdx in ids.indices)
+            assertTrue("Expected a different song than last launch", ids[pickedIdx] != 1L)
+        }
     }
 }
