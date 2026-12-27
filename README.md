@@ -29,6 +29,7 @@ Whether you're managing a massive track collection, vibing to real-time BPM-sync
 
 * Modern Web Technologies & Native Wrappers
 * Real-Time Audio Visualizer & DSP Engine
+* This was created with A.I.
 
 ---
 
