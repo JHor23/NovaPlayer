@@ -1,17 +1,17 @@
-# Galaxy-Radio
+# Nova Player
 
-Galaxy-Radio is an immersive, ad-free cosmic audio streaming browser and station manager designed for global radio exploration and tailored listening experiences. 
+Nova Player is an immersive, cosmic local music player and audio visualizer designed for rich playback experiences and deep acoustic customization.
 
-Whether you're tuning into live global broadcasts, managing custom frequency streams, or dialing in your ideal audio profile, Galaxy-Radio optimizes performance, bandwidth consumption, and acoustic output for an elevated mobile experience.
+Whether you're managing a massive track collection, vibing to real-time BPM-synced visual scenes, or fine-tuning your sound profile, Nova Player combines sleek visuals, playback utilities, and precision audio tools for an elevated mobile listening experience.
 
 ---
 
 ## ✨ Key Features
 
-* 📻 **Cosmic URL Bar & Station Discovery:** Instantly search and explore diverse global streams across genres like Ambient, Space, Synthwave, and Lofi with dedicated preset selectors and quick-refresh controls.
-* 📊 **Live Stream Data Meter:** Real-time diagnostics tracking your data consumed, active session time, and current active bitrate to keep you fully informed while on mobile data or Wi-Fi.
-* 🎚️ **Selectable Audio Quality Presets:** Fine-tune your bandwidth consumption with dedicated profiles ranging from **High Fidelity** (uncompressed soundstage) to **Balanced Cosmic** and **Data Saver** modes.
-* 🎛️ **Acoustic Equalizer & DSP Engine:** Advanced audio customization featuring dedicated cosmic presets (Cosmic Flat, Deep Space Bass, Starlight Treble, Nebula Chill, Vocal Orbit, and Cosmic Synth) alongside granular frequency calibration sliders.
+* 🌌 **Reactive Visual Scenes & Auto Mode:** Choose from 12 dynamic visualizer scenes (including *Supernova Burst*, *Outrun Grid*, *Neon Matrix*, *Prism Mandala*, and *Organic & Elemental* themes) with live BPM detection, fullscreen viewing, and auto-switching.
+* 📚 **Cosmic Library & Playlist Management:** Easily browse, search, filter, shuffle, and import your local tracks and playlists from one unified hub.
+* 🎛️ **5-Band Master Equalizer & Cosmic Acoustics:** Shape your frequency response with precision sliders (60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz) and quick presets like *Flat*, *Cosmic Bass*, and *Nebula Warmth*.
+* 🛠️ **Playback & Audio Utilities:** Packed with extras including a Sleep Timer, Lyrics, A-B repeat, playback speed controls, favorites, song info/tag editing, an audio cutter, ringtone maker, and quick sharing tools.
 
 ---
 
@@ -19,16 +19,16 @@ Whether you're tuning into live global broadcasts, managing custom frequency str
 
 1. Clone or download the repository.
 2. Build and run the application via your preferred Android/web development environment.
-3. Launch the app and explore pre-configured cosmic streams or add your own custom stations.
-4. Adjust your audio quality presets or tweak the DSP equalizer settings to match your listening preferences.
-5. Hit play and enjoy your ad-free stream!
+3. Launch the app and use the **+ Import** button in the Library tab to load your tracks.
+4. Pick a visual scene from the **Scenes** tab (or toggle **AUTO** mode) and tweak your sound in the **Equalizer** tab.
+5. Hit play and enjoy your music!
 
 ---
 
 ## 🛠️ Built With
 
 * Modern Web Technologies & Native Wrappers
-* Advanced Audio Streaming APIs & DSP Engine
+* Real-Time Audio Visualizer & DSP Engine
 
 ---
 
