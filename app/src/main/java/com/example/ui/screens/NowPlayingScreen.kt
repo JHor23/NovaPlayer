@@ -8,8 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -83,16 +81,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import com.example.R
 import com.example.audio.AudioSpectrumFrame
@@ -172,6 +166,21 @@ fun NowPlayingScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var repeatFeedbackTrigger by remember { mutableIntStateOf(0) }
+    val repeatBubbleState = remember { MutableTransitionState(false) }
+
+    LaunchedEffect(repeatFeedbackTrigger) {
+        if (repeatFeedbackTrigger > 0) {
+            repeatBubbleState.targetState = true
+            delay(1600L)
+            repeatBubbleState.targetState = false
+        }
+    }
+
+    val handleCycleRepeat: () -> Unit = {
+        onCycleRepeat()
+        repeatFeedbackTrigger++
+    }
 
     val durationMs = playbackState.durationMs.coerceAtLeast(1L)
     val liveFraction = (playbackState.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -288,7 +297,7 @@ fun NowPlayingScreen(
                             onSkipPrevious = onSkipPrevious,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
-                            onCycleRepeat = onCycleRepeat
+                            onCycleRepeat = handleCycleRepeat
                         )
                     }
                 }
@@ -385,8 +394,61 @@ fun NowPlayingScreen(
                     onSkipPrevious = onSkipPrevious,
                     onTogglePlayPause = onTogglePlayPause,
                     onSkipNext = onSkipNext,
-                    onCycleRepeat = onCycleRepeat
+                    onCycleRepeat = handleCycleRepeat
                 )
+            }
+        }
+
+        if (repeatBubbleState.currentState || repeatBubbleState.targetState) {
+            val (repeatIcon, repeatTint, repeatLabel) = when (playbackState.repeatMode) {
+                RepeatModeState.OFF -> Triple(Icons.Rounded.Repeat, StardustMuted, "Repeat Off")
+                RepeatModeState.ALL -> Triple(Icons.Rounded.Repeat, PulsarCyan, "Repeat All")
+                RepeatModeState.ONE -> Triple(Icons.Rounded.RepeatOne, AuroraEmerald, "Repeat One")
+            }
+
+            AnimatedVisibility(
+                visibleState = repeatBubbleState,
+                enter = fadeIn(tween(150)) +
+                    scaleIn(initialScale = 0.88f, animationSpec = tween(180)),
+                exit = fadeOut(tween(240)) +
+                    scaleOut(targetScale = 0.92f, animationSpec = tween(220)),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Surface(
+                    modifier = Modifier.testTag("repeat_mode_bubble"),
+                    shape = CircleShape,
+                    color = NebulaSurfaceElevated.copy(alpha = 0.94f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (playbackState.repeatMode == RepeatModeState.OFF) {
+                            CosmicBorder
+                        } else {
+                            repeatTint.copy(alpha = 0.78f)
+                        }
+                    ),
+                    shadowElevation = 12.dp,
+                    tonalElevation = 8.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = repeatIcon,
+                            contentDescription = null,
+                            tint = repeatTint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = repeatLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = StarWhite,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
     }
@@ -980,94 +1042,22 @@ private fun TransportDeckRow(
             }
         }
 
-        var repeatFeedbackTrigger by remember { mutableIntStateOf(0) }
-        val repeatBubbleState = remember { MutableTransitionState(false) }
-        val bubbleOffsetY = with(LocalDensity.current) { (-38).dp.roundToPx() }
-        val bubbleEndInsetX = with(LocalDensity.current) { (-8).dp.roundToPx() }
-
-        LaunchedEffect(repeatFeedbackTrigger) {
-            if (repeatFeedbackTrigger > 0) {
-                repeatBubbleState.targetState = true
-                delay(1800L)
-                repeatBubbleState.targetState = false
+        IconButton(
+            onClick = onCycleRepeat,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("repeat_button")
+        ) {
+            val (icon, tint) = when (playbackState.repeatMode) {
+                RepeatModeState.OFF -> Icons.Rounded.Repeat to StardustMuted
+                RepeatModeState.ALL -> Icons.Rounded.Repeat to PulsarCyan
+                RepeatModeState.ONE -> Icons.Rounded.RepeatOne to AuroraEmerald
             }
-        }
-
-        val (repeatIcon, repeatTint, repeatLabel) = when (playbackState.repeatMode) {
-            RepeatModeState.OFF -> Triple(Icons.Rounded.Repeat, StardustMuted, "Repeat Off")
-            RepeatModeState.ALL -> Triple(Icons.Rounded.Repeat, PulsarCyan, "Repeat All")
-            RepeatModeState.ONE -> Triple(Icons.Rounded.RepeatOne, AuroraEmerald, "Repeat One")
-        }
-
-        Box(contentAlignment = Alignment.Center) {
-            IconButton(
-                onClick = {
-                    onCycleRepeat()
-                    repeatFeedbackTrigger++
-                },
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("repeat_button")
-            ) {
-                Icon(
-                    imageVector = repeatIcon,
-                    contentDescription = stringResource(R.string.cd_repeat),
-                    tint = repeatTint
-                )
-            }
-
-            if (repeatBubbleState.currentState || repeatBubbleState.targetState) {
-                Popup(
-                    alignment = Alignment.TopEnd,
-                    offset = IntOffset(bubbleEndInsetX, bubbleOffsetY),
-                    properties = PopupProperties(focusable = false)
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visibleState = repeatBubbleState,
-                        enter = fadeIn(tween(140)) +
-                            slideInVertically(tween(180)) { it / 2 } +
-                            scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
-                        exit = fadeOut(tween(220)) +
-                            slideOutVertically(tween(220)) { it / 3 } +
-                            scaleOut(targetScale = 0.92f, animationSpec = tween(220))
-                    ) {
-                        Surface(
-                            modifier = Modifier.testTag("repeat_mode_bubble"),
-                            shape = CircleShape,
-                            color = NebulaSurfaceElevated.copy(alpha = 0.96f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (playbackState.repeatMode == RepeatModeState.OFF) {
-                                    CosmicBorder
-                                } else {
-                                    repeatTint.copy(alpha = 0.75f)
-                                }
-                            ),
-                            shadowElevation = 10.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = repeatIcon,
-                                    contentDescription = null,
-                                    tint = repeatTint,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = repeatLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = StarWhite,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = stringResource(R.string.cd_repeat),
+                tint = tint
+            )
         }
     }
 }
